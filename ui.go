@@ -65,7 +65,7 @@ func run(cmd []string, shown, dir string) result {
 
 // markText is the text of entry i of a session in the list: the result of
 // its last run if ran (a check mark, or a cross with the exit code), then
-// its number and its line.
+// its number and its line (for a shell script, its label, ie the command to execute, stripped of moving to directories and env activations: see menuLine).
 func markText(i int, e entry, code int, ran bool) string {
 	mark := ""
 	switch {
@@ -77,7 +77,7 @@ func markText(i int, e entry, code int, ran bool) string {
 	default: // killed by a signal, or not started
 		mark = "✗ failed"
 	}
-	return tview.Escape(fmt.Sprintf("%-10s %d. %s", mark, i+1, e.line))
+	return tview.Escape(fmt.Sprintf("%-10s %d. %s", mark, i+1, menuLine(e)))
 }
 
 // timerText is the text of the timer, in HH:mm: the time of day it started,

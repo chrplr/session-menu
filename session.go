@@ -107,7 +107,7 @@ type shellScript struct {
 
 // runsMarker matches the comment before the runs of a script: "# runs", or
 // "# Runs, one per line", but not "# runs are 10 minutes".
-var runsMarker = regexp.MustCompile(`(?i)^#\s*runs\s*([:,].*)?$`)
+var runsMarker = regexp.MustCompile(`(?i)^#\s*runs?\s*([:,].*)?$`)
 
 // isScript says whether the session file at path is a shell script.
 func isScript(path string) bool {
@@ -210,7 +210,7 @@ func readScript(path, dir string, lookPath func(string) (string, error)) ([]entr
 		return runsMarker.MatchString(strings.TrimSpace(line))
 	})
 	if marker < 0 {
-		return nil, fmt.Errorf("%s: no line '# runs' above the commands to run", path)
+		return nil, fmt.Errorf("%s: no line '#RUN' or '# runs' above the commands to run", path)
 	}
 	s := &shellScript{path: path, shell: shell, lines: lines, marker: marker}
 	var runs []entry
@@ -428,6 +428,48 @@ func shownCommand(e entry, common []string, subject string) string {
 		return e.line
 	}
 	return shellJoin(command(e, common, subject))
+}
+
+// menuLine is how the menu lists e. A run of a shell script shows only the
+// last command of its line: without its trailing comment, after the last
+// "&&", and without parentheses. It is only a label: the whole line runs, and
+// the terminal, the log and -print show it as written (see shownCommand).
+func menuLine(e entry) string {
+	if e.script == nil {
+		return e.line
+	}
+	parts := strings.Split(stripComment(e.line), "&&")
+	label := strings.NewReplacer("(", "", ")", "").Replace(parts[len(parts)-1])
+	if label = strings.TrimSpace(label); label == "" {
+		return e.line
+	}
+	return label
+}
+
+// stripComment returns line without its trailing shell comment: from a '#'
+// that starts a word, outside quotes. For the label of menuLine only.
+func stripComment(line string) string {
+	var quote rune // 0, '\'' or '"'
+	escaped := false
+	prev := ' '
+	for i, c := range line {
+		switch {
+		case escaped:
+			escaped, c = false, 'x' // an escaped blank does not end a word
+		case c == '\\' && quote != '\'':
+			escaped = true
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '#' && strings.ContainsRune(" \t;&|()", prev):
+			return strings.TrimSpace(line[:i])
+		}
+		prev = c
+	}
+	return line
 }
 
 // shellQuote quotes s for a POSIX shell.
