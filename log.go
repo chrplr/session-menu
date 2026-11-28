@@ -15,6 +15,16 @@ import (
 	"time"
 )
 
+// The exit codes the menu names.
+const (
+	// exitStopped is the exit code of a goxpyriment program stopped before the
+	// end (ESC, window close, Ctrl-C), as control.ExitStopped.
+	exitStopped = 3
+	// exitSubjectGuard is the exit code of a shell session whose settings
+	// replaced the Subject ID (see shellScript.text). Not 3: that is a stop.
+	exitSubjectGuard = 4
+)
+
 // result is how a run went: when the program started and ended, and its exit
 // code.
 type result struct {
@@ -74,11 +84,11 @@ func appendLog(path string, r result, subject, session string, lineno int, cmd s
 	return f.Close()
 }
 
-// loadMarks returns the exit code of the last run of each line of the session
-// file session (as sessionKey names it) for subject, read from the log at
-// path. A missing log gives none.
-func loadMarks(path, subject, session string) (map[int]int, error) {
-	marks := map[int]int{}
+// loadMarks returns the exit codes of the runs of each line of the session file
+// session (as sessionKey names it) for subject, oldest first, read from the
+// log at path. A missing log gives none.
+func loadMarks(path, subject, session string) (map[int][]int, error) {
+	marks := map[int][]int{}
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return marks, nil
@@ -118,7 +128,7 @@ func loadMarks(path, subject, session string) (map[int]int, error) {
 		line, err1 := strconv.Atoi(field(row, "line"))
 		code, err2 := strconv.Atoi(field(row, "exit_code"))
 		if err1 == nil && err2 == nil {
-			marks[line] = code // the last run wins
+			marks[line] = append(marks[line], code)
 		}
 	}
 	return marks, nil

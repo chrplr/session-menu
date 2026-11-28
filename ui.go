@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/tview"
@@ -63,21 +64,79 @@ func run(cmd []string, shown, dir string) result {
 	return res
 }
 
-// markText is the text of entry i of a session in the list: the result of
-// its last run if ran (a check mark, or a cross with the exit code), then
-// its number and its line (for a shell script, its label, ie the command to execute, stripped of moving to directories and env activations: see menuLine).
-func markText(i int, e entry, code int, ran bool) string {
+// The width of the column of marks: minMarkWidth while no entry needs more,
+// and at most maxMarkWidth, so that a line run many times does not push the
+// commands off the screen.
+const (
+	minMarkWidth = 10
+	maxMarkWidth = 24
+)
+
+// markOf is the mark of an entry whose runs ended with codes, oldest first
+// ("" if it has not run). The last run is in words: "✓", "■ stopped" (a
+// program stopped before the end, exitStopped), "✗ exit 2", or "✗ failed"
+// (killed by a signal, or could not be started). The earlier runs come before
+// it as one symbol each (✓, ■, ✗2, ✗), as many as fit in maxMarkWidth, after
+// "…" if some do not.
+func markOf(codes []int) string {
+	n := len(codes)
+	if n == 0 {
+		return ""
+	}
 	mark := ""
-	switch {
-	case !ran:
-	case code == 0:
+	switch last := codes[n-1]; {
+	case last == 0:
 		mark = "✓"
-	case code > 0:
-		mark = fmt.Sprintf("✗ exit %d", code)
-	default: // killed by a signal, or not started
+	case last == exitStopped:
+		mark = "■ stopped"
+	case last > 0:
+		mark = fmt.Sprintf("✗ exit %d", last)
+	default:
 		mark = "✗ failed"
 	}
-	return tview.Escape(fmt.Sprintf("%-10s %d. %s", mark, i+1, menuLine(e)))
+	for j := n - 2; j >= 0; j-- {
+		s := shortMark(codes[j]) + " " + mark
+		room := maxMarkWidth
+		if j > 0 {
+			room -= 2 // for "… " in front, as older runs remain
+		}
+		if utf8.RuneCountInString(s) > room {
+			return "… " + mark
+		}
+		mark = s
+	}
+	return mark
+}
+
+// shortMark is the symbol of an earlier run in markOf.
+func shortMark(code int) string {
+	switch {
+	case code == 0:
+		return "✓"
+	case code == exitStopped:
+		return "■"
+	case code > 0:
+		return fmt.Sprintf("✗%d", code)
+	default:
+		return "✗"
+	}
+}
+
+// markWidth is the width of the column of marks for these marks.
+func markWidth(marks []string) int {
+	width := minMarkWidth
+	for _, mk := range marks {
+		width = max(width, utf8.RuneCountInString(mk))
+	}
+	return width
+}
+
+// markText is the text of entry i of a session in the list: its mark (see
+// markOf) in a column width wide, then its number and its line (for a shell
+// script, its label, ie the command to execute, stripped of moving to
+// directories and env activations: see menuLine).
+func markText(i int, e entry, mark string, width int) string {
+	return tview.Escape(fmt.Sprintf("%-*s %d. %s", width, mark, i+1, menuLine(e)))
 }
 
 // timerText is the text of the timer, in HH:mm: the time of day it started,
@@ -123,11 +182,11 @@ type menu struct {
 	picker   *tview.List
 
 	// The session shown: its file as the log names it ("" for the programs
-	// of bin/), its entries, and the exit code of the last run of each entry
-	// (by index), for the Subject ID marksFor.
+	// of bin/), its entries, and the exit codes of the runs of each entry (by
+	// index, oldest first), for the Subject ID marksFor.
 	session  string
 	entries  []entry
-	marks    map[int]int
+	marks    map[int][]int
 	marksFor string
 	field    *tview.InputField
 	list     *tview.List
@@ -250,9 +309,9 @@ func (m *menu) openSession(path string, entries []entry) {
 
 	m.list = tview.NewList().ShowSecondaryText(false).SetWrapAround(false)
 	for i, e := range entries {
-		m.list.AddItem(markText(i, e, 0, false), "", 0, nil)
+		m.list.AddItem(markText(i, e, "", minMarkWidth), "", 0, nil)
 	}
-	m.list.AddItem(fmt.Sprintf("%-10s %s", "", quit), "", 0, nil) // under the lines
+	m.list.AddItem(fmt.Sprintf("%-*s %s", minMarkWidth, "", quit), "", 0, nil) // under the lines
 	m.list.SetSelectedFunc(func(i int, _, _ string, _ rune) {
 		if i == len(m.entries) {
 			m.app.Stop()
@@ -272,7 +331,7 @@ func (m *menu) openSession(path string, entries []entry) {
 	m.loadMarks()
 	next := len(entries) // Quit, if all are done
 	for i := range entries {
-		if code, ran := m.marks[i]; !ran || code != 0 {
+		if codes := m.marks[i]; len(codes) == 0 || codes[len(codes)-1] != 0 {
 			next = i
 			break
 		}
@@ -298,22 +357,33 @@ func (m *menu) loadMarks() {
 	if m.subjectID == m.marksFor {
 		return
 	}
-	m.marks, m.marksFor = map[int]int{}, m.subjectID
+	m.marks, m.marksFor = map[int][]int{}, m.subjectID
 	if m.session != "" && validSubject(m.subjectID) == nil {
 		byLine, err := loadMarks(m.logPath, m.subjectID, m.session)
 		if err != nil {
 			m.showError("Could not read the log: "+err.Error(), m.list)
 		}
 		for i, e := range m.entries {
-			if code, ok := byLine[e.lineno]; ok {
-				m.marks[i] = code
+			if codes, ok := byLine[e.lineno]; ok {
+				m.marks[i] = codes
 			}
 		}
 	}
-	for i, e := range m.entries {
-		code, ran := m.marks[i]
-		m.list.SetItemText(i, markText(i, e, code, ran), "")
+	m.showMarks()
+}
+
+// showMarks writes the marks of the entries into the list, in a column as
+// wide as the widest needs.
+func (m *menu) showMarks() {
+	marks := make([]string, len(m.entries))
+	for i := range m.entries {
+		marks[i] = markOf(m.marks[i])
 	}
+	width := markWidth(marks)
+	for i, e := range m.entries {
+		m.list.SetItemText(i, markText(i, e, marks[i], width), "")
+	}
+	m.list.SetItemText(len(m.entries), fmt.Sprintf("%-*s %s", width, "", quit), "")
 }
 
 // runEntry runs entry i, logs it, marks it, and moves the cursor to the next
@@ -339,8 +409,8 @@ func (m *menu) runEntry(i int) {
 	m.app.Suspend(func() { res = run(cmd, shown, m.root) })
 	m.resumed = time.Now()
 
-	m.marks[i] = res.exitCode
-	m.list.SetItemText(i, markText(i, e, res.exitCode, true), "")
+	m.marks[i] = append(m.marks[i], res.exitCode)
+	m.showMarks()
 	if res.exitCode == 0 && i < len(m.entries)-1 {
 		m.list.SetCurrentItem(i + 1)
 	}

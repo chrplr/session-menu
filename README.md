@@ -226,7 +226,7 @@ uv run fmri-play --subject $SUBJECT --rig "$RIG" --run 2 \
 **Write the subject as `SUBJECT=${SUBJECT:-sub-01}`.** It takes the Subject ID of the menu, and `sub-01`
 when the script runs on its own. A plain `SUBJECT=sub-01` would replace the ID typed in the menu, and the
 data would go under the wrong subject, so the menu then refuses to start the program, says why, and marks
-the entry `✗ exit 3`.
+the entry `✗ exit 4`.
 
 The terminal shows each command with its values (`+ uv run fmri-play --subject 002 ...`). The log and
 `-print` have it as written in the script (`--subject $SUBJECT`).
@@ -346,8 +346,12 @@ The two approaches combine well:
 - The command line is printed before it runs.
 - When a program succeeds, the cursor moves to the next entry. When it fails, its exit code is shown
   and the menu waits for Enter, so that the output can be read.
-- Each entry shows the result of its last run for the Subject ID: `✓` for a success, `✗ exit 2` for
-  a failure (`✗ failed` if the program was killed, e.g. by Ctrl-C, or could not be started).
+- Each entry shows the result of its last run for the Subject ID: `✓` for a success, `■ stopped`
+  for a program stopped before the end (exit code 3: a goxpyriment program stopped with ESC), `✗ exit 2`
+  for a failure (`✗ failed` if the program was killed, e.g. by Ctrl-C, or could not be started).
+  - An entry run more than once shows its earlier runs before the last, oldest first, as one symbol
+    each: `■ ✓` was stopped once, then run to the end; `✗2 ■ stopped` failed with exit code 2, then
+    was stopped. When they do not all fit, `…` stands for the oldest.
   - The marks come from the log, so they are still there when the menu is restarted. When a session
     opens, the cursor is on the first entry not done.
   - Changing the Subject ID shows the marks of that subject.

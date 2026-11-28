@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestSplitArgs(t *testing.T) {
@@ -360,7 +361,7 @@ func TestLoadMarks(t *testing.T) {
 	}{
 		{0, "1", "sessions/a.txt", 3},
 		{2, "1", "sessions/a.txt", 4},
-		{0, "1", "sessions/a.txt", 4}, // the last run of line 4 wins
+		{0, "1", "sessions/a.txt", 4}, // line 4 ran twice
 		{-1, "1", "sessions/a.txt", 5},
 		{0, "2", "sessions/a.txt", 5}, // another subject
 		{0, "1", "sessions/b.txt", 6}, // another session
@@ -371,7 +372,7 @@ func TestLoadMarks(t *testing.T) {
 		}
 	}
 	marks, err := loadMarks(path, "1", "sessions/a.txt")
-	if want := map[int]int{3: 0, 4: 0, 5: -1}; err != nil || !reflect.DeepEqual(marks, want) {
+	if want := map[int][]int{3: {0}, 4: {2, 0}, 5: {-1}}; err != nil || !reflect.DeepEqual(marks, want) {
 		t.Errorf("loadMarks = %v, %v; want %v", marks, err, want)
 	}
 	write(t, path, "start,end\n1,2\n", 0o644)
@@ -383,17 +384,39 @@ func TestLoadMarks(t *testing.T) {
 func TestMarkText(t *testing.T) {
 	e := entry{line: "task_b.py --fail [x]"}
 	for _, tc := range []struct {
-		code int
-		ran  bool
-		want string
+		codes []int
+		want  string
 	}{
-		{0, false, "           3. task_b.py --fail [x[]"},
-		{0, true, "✓          3. task_b.py --fail [x[]"},
-		{2, true, "✗ exit 2   3. task_b.py --fail [x[]"},
-		{-1, true, "✗ failed   3. task_b.py --fail [x[]"},
+		{nil, "           3. task_b.py --fail [x[]"},
+		{[]int{0}, "✓          3. task_b.py --fail [x[]"},
+		{[]int{2}, "✗ exit 2   3. task_b.py --fail [x[]"},
+		{[]int{-1}, "✗ failed   3. task_b.py --fail [x[]"},
+		{[]int{exitStopped}, "■ stopped  3. task_b.py --fail [x[]"},
+		// The earlier runs, oldest first, before the last in words.
+		{[]int{exitStopped, 0}, "■ ✓        3. task_b.py --fail [x[]"},
+		{[]int{2, -1, exitStopped}, "✗2 ✗ ■ stopped 3. task_b.py --fail [x[]"},
 	} {
-		if got := markText(2, e, tc.code, tc.ran); got != tc.want {
-			t.Errorf("markText(%d, %v) = %q, want %q", tc.code, tc.ran, got, tc.want)
+		mark := markOf(tc.codes)
+		if got := markText(2, e, mark, markWidth([]string{mark})); got != tc.want {
+			t.Errorf("markText(%v) = %q, want %q", tc.codes, got, tc.want)
+		}
+	}
+}
+
+// TestMarkOfLongHistory checks that a line run many times keeps its last
+// runs, and that its mark stays within maxMarkWidth.
+func TestMarkOfLongHistory(t *testing.T) {
+	codes := []int{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, exitStopped, 0}
+	mark := markOf(codes)
+	if !strings.HasPrefix(mark, "… ") || !strings.HasSuffix(mark, "✗1 ■ ✓") {
+		t.Errorf("markOf = %q, want \"… \", then the last runs, ending \"✗1 ■ ✓\"", mark)
+	}
+	if w := utf8.RuneCountInString(mark); w > maxMarkWidth {
+		t.Errorf("markOf = %q: %d columns, more than %d", mark, w, maxMarkWidth)
+	}
+	for n := 1; n <= len(codes); n++ { // every length fits, "…" or not
+		if w := utf8.RuneCountInString(markOf(codes[:n])); w > maxMarkWidth {
+			t.Errorf("markOf(%v): %d columns", codes[:n], w)
 		}
 	}
 }
@@ -500,7 +523,7 @@ func TestReadScriptErrors(t *testing.T) {
 	needShell(t)
 	dir := t.TempDir()
 	for name, tc := range map[string]struct{ content, want string }{
-		"no marker": {"#!/bin/sh\necho hello\n", "no line '# runs'"},
+		"no marker": {"#!/bin/sh\necho hello\n", "no line '#RUN' or '# runs'"},
 		"no runs":   {"#!/bin/sh\n# runs\n# only a comment\n\n", "no command below"},
 		"split if":  {"#!/bin/sh\n# runs\nif true; then\n  echo yes\nfi\n", ":3: not a whole command for sh"},
 		"settings":  {"#!/bin/sh\nif true; then\n# runs\necho yes\n", ":4: not a whole command for sh"},
@@ -671,8 +694,8 @@ func TestRunScript(t *testing.T) {
 		var stderr bytes.Buffer
 		c.Stderr = &stderr
 		out, err := c.Output()
-		if code := exitCode(err); code != 3 || len(out) != 0 {
-			t.Errorf("subject %q: %q, exit %d, want no output, exit 3", id, out, code)
+		if code := exitCode(err); code != exitSubjectGuard || len(out) != 0 {
+			t.Errorf("subject %q: %q, exit %d, want no output, exit %d", id, out, code, exitSubjectGuard)
 		}
 		if want := "the Subject ID is " + id + "."; !strings.Contains(stderr.String(), want) {
 			t.Errorf("subject %q: message %q, want %q", id, stderr.String(), want)

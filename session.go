@@ -259,7 +259,8 @@ func (s *shellScript) text(e entry, subject string) string {
 	lines := slices.Clone(s.lines)
 	id := shellQuote(subject)
 	lines[s.marker] = `[ "$SUBJECT" = ` + id + ` ] || { printf '%s\n' "session-menu: this script sets SUBJECT to $SUBJECT, ` +
-		`but the Subject ID is "` + id + `". Write SUBJECT=\${SUBJECT:-$SUBJECT} in it." >&2; exit 3; }`
+		`but the Subject ID is "` + id + `". Write SUBJECT=\${SUBJECT:-$SUBJECT} in it." >&2; exit ` +
+		strconv.Itoa(exitSubjectGuard) + `; }`
 	first := e.lineno - 1
 	for i := s.marker + 1; i < len(lines); i++ {
 		if i < first || i >= first+e.nlines {
