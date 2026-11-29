@@ -3,8 +3,8 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 `session-menu` is a terminal menu (Go, tview/tcell) that runs the programs of an experiment session one
-after the other, with the same subject ID and common arguments. `README.md` is the user documentation,
-and it ships in the release archives.
+after the other, with the same subject ID and common arguments. `README.md` is the user documentation, and
+`QUICKSTART.md` the step-by-step install and demo; both ship in the release archives.
 
 ## Commands
 

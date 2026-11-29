@@ -3,7 +3,7 @@
 # Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 # Build session-menu for Linux, Windows and macOS, and pack each build with
-# README.md, LICENSE and NOTICE, for the GitHub releases (see
+# README.md, QUICKSTART.md, LICENSE and NOTICE, for the GitHub releases (see
 # .github/workflows/release.yml). From anywhere:
 #
 #   ./package.sh
@@ -45,7 +45,7 @@ for target in "linux amd64 linux" "windows amd64 windows" "darwin arm64 macos" "
   [[ "${goos}" == windows ]] && exe="session-menu.exe"
   echo "${base}"
   GOOS="${goos}" GOARCH="${goarch}" go build -trimpath -ldflags="-s -w" -o "${dir}/${exe}" .
-  cp README.md LICENSE NOTICE "${dir}/"
+  cp README.md QUICKSTART.md LICENSE NOTICE "${dir}/"
   if [[ "${goos}" == windows ]]; then
     (cd "${STAGE}" && zip -qr "${DIST}/${base}.zip" "${base}")
   else

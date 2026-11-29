@@ -76,6 +76,8 @@ The script still works on its own (`bash session-01.sh 007`). Run through sessio
 
 ## Quick start
 
+[QUICKSTART.md](QUICKSTART.md) has these steps in more detail, for each system.
+
 1. Download the archive for your system and put `session-menu` in your PATH (see
    [Installing](#installing)).
 2. Try it on the example project of this repository, which has nothing to build (Linux or macOS):
@@ -433,7 +435,7 @@ whole error.
 ### Ready-to-run programs
 
 Each [release](https://github.com/chrplr/session-menu/releases) has an archive per system. Each
-archive holds the program, this README, LICENSE and NOTICE:
+archive holds the program, this README, QUICKSTART.md, LICENSE and NOTICE:
 
 | System | Archive |
 |---|---|
