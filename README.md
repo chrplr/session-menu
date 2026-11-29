@@ -1,5 +1,7 @@
 # session-menu
 
+Source code, releases and issues: <https://github.com/chrplr/session-menu>
+
 session-menu is a _launcher_ for data acquisition sessions.
 
 In scientific studies, data are often collected across several _sessions_, where each session is a
@@ -49,7 +51,7 @@ timer and which runs are done:
 
 ![session-menu running session-01.sh for subject 001: runs 1 and 2 are done (✓), the cursor is on run 3](images/screenshot.png)
 
-The program works on Linux, Windows and macOS. Source code, releases and issues: <https://github.com/chrplr/session-menu>
+The program works on Linux, Windows and macOS.
 
 Usage:
 
