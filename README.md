@@ -56,7 +56,7 @@ The program works on Linux, Windows and macOS.
 Usage:
 
 ```
-session-menu [-dir DIR] [-print] [-max-duration-min N] [SESSION_FILE]
+session-menu [-dir DIR] [-logs-dir LOGDIR] [-print] [-max-duration-min N] [SESSION_FILE]
 ```
 
 ## Why not just run the script?
@@ -113,7 +113,7 @@ The project folder may hold:
 | `sessions/` | Session files (`*.txt`, or shell scripts `*.sh`), listed by the menu to choose from |
 | `command_line_args.txt` | Arguments given to every program of a `.txt` session file (optional; see below) |
 | `.last_subject.txt` | The last subject ID, written by the menu |
-| `session-menu-log.csv` | The log of the runs, written by the menu (see below) |
+| `session-menu-log.csv` | The log of the runs, written by the menu (see below; `-logs-dir` puts it elsewhere) |
 
 ```
 cd project_name
@@ -377,8 +377,8 @@ environment variable `SUBJECT`, else the last subject used.
 
 ## Log
 
-Every run is appended to `session-menu-log.csv`, in the project folder. It is a CSV file with a header
-line, created by the first run:
+Every run is appended to `session-menu-log.csv`, in the project folder, or in the folder given with
+`-logs-dir`. It is a CSV file with a header line, created by the first run:
 
 | Column | Meaning |
 |---|---|
@@ -428,6 +428,7 @@ whole error.
 | Option | Meaning |
 |---|---|
 | `-dir DIR` | The project folder (default: the current directory) |
+| `-logs-dir LOGDIR` | The folder of the log, `session-menu-log.csv`, created if it does not exist; a relative path is relative to the current directory, like `-dir` (default: the project folder). The marks are read from the log there, so a different folder starts with no marks |
 | `-print` | Print the command lines of SESSION_FILE, with the Subject ID and the common arguments filled in, and exit: a check of a session, or of a new PC's `command_line_args.txt`. The Subject ID is the one the menu would start with; `SUBJECT=7 session-menu -print …` sets it (an ID in the file name still wins) |
 | `-max-duration-min N` | The planned duration of the session, in minutes: the menu also shows the time remaining (default: no limit). It only informs: nothing is stopped when the time is over |
 | `-version` | Print the version and exit |

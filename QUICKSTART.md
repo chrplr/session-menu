@@ -101,7 +101,7 @@ The menu lists the two sessions of `project1/sessions/`: `pilot` and `sub-001_se
    second one the same way.
 4. Press `q` to quit, and start `session-menu` again, then open `sub-001_sess-01`. The two runs are
    still marked `✓`, and the cursor is on the third: the menu read the marks back from its log,
-   `session-menu-log.csv`, in the project folder.
+   `session-menu-log.csv`, in the project folder (or in the folder passed as argument to `-logs-dir`).
 5. Press Esc to go back to the sessions, and open `pilot`. Its third run, `task.py --run 1 --fail`,
    fails on purpose: the menu shows the exit code, waits for Enter, and marks the run `✗ exit 2`.
    The cursor stays on it, to run it again.

@@ -4,7 +4,7 @@
 // session-menu runs the programs of a session, one after the other, from a
 // terminal menu:
 //
-//	session-menu [-dir DIR] [-print] [-max-duration-min N] [SESSION_FILE]
+//	session-menu [-dir DIR] [-logs-dir LOGDIR] [-print] [-max-duration-min N] [SESSION_FILE]
 //
 // A session file lists one command per line: a program, then its options. A
 // program is looked up in DIR/bin, then in the PATH. Without SESSION_FILE,
@@ -20,8 +20,9 @@
 // line "# runs" are the entries of the menu, and each runs in the script's
 // shell, after the lines above that one. See readScript.
 //
-// Every run is appended to DIR/session-menu-log.csv: when it started and
-// finished, and its exit code. The menu marks the lines already run from it.
+// Every run is appended to session-menu-log.csv, in LOGDIR (default: DIR):
+// when it started and finished, and its exit code. The menu marks the lines
+// already run from it.
 package main
 
 import (
@@ -91,13 +92,15 @@ func version() string {
 func main() {
 	dir := flag.String("dir", "", "project folder, with bin/, sessions/, "+argsFile+", "+subjectFile+
 		" and "+logFile+"; the programs run in it (default: the current directory)")
+	logsDir := flag.String("logs-dir", "", "folder of "+logFile+", created if needed; a relative path is "+
+		"relative to the current directory (default: the project folder)")
 	printOnly := flag.Bool("print", false, "print the command lines of SESSION_FILE, with the Subject ID and "+
 		"the common arguments, and exit")
 	maxDuration := flag.Int("max-duration-min", 0, "planned duration of the session, in minutes: the menu shows "+
 		"the time remaining, and stops nothing when it is over (default: no limit)")
 	showVersion := flag.Bool("version", false, "print the version of this program and exit")
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "usage: %s [-dir DIR] [-print] [-max-duration-min N] [-version] [SESSION_FILE]\n\n"+
+		fmt.Fprintf(flag.CommandLine.Output(), "usage: %s [-dir DIR] [-logs-dir LOGDIR] [-print] [-max-duration-min N] [-version] [SESSION_FILE]\n\n"+
 			"SESSION_FILE: file listing the commands to run, one per line, or a shell script (*.sh) "+
 			"(default: choose one of DIR/sessions/*.txt and *.sh, or, if there are none, all the programs of DIR/bin)\n\n",
 			filepath.Base(os.Args[0]))
@@ -172,7 +175,16 @@ func main() {
 		return
 	}
 
-	m := newMenu(root, filepath.Join(root, logFile), subjectPath, common, subjectID,
+	logRoot := root
+	if *logsDir != "" {
+		if logRoot, err = filepath.Abs(*logsDir); err != nil {
+			fatalf("%v", err)
+		}
+		if err := os.MkdirAll(logRoot, 0o755); err != nil {
+			fatalf("-logs-dir: %v", err)
+		}
+	}
+	m := newMenu(root, filepath.Join(logRoot, logFile), subjectPath, common, subjectID,
 		time.Duration(*maxDuration)*time.Minute)
 	if session != "" {
 		path := resolveSession(session, cwd, root)
